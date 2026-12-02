@@ -281,7 +281,7 @@ def _stage(db, cfg: Config, run: str, stage: str, nas, mode: str | None, engine,
             D.set_run(db, run, stats={"sync_listed": listed})
         # Faces already read in this run are not read again (rolling slice included).
         started = D.run_row(db, run)["started"]
-        todo = [i for i in library.items_needing_faces(db, run_no(run), cfg["sync"]["rolling_fraction"])
+        todo = [i for i in library.items_needing_faces(db, run_no(run), cfg["sync"]["rolling_fraction"], started)
                 if not _synced_since(db, i, started)]
         log(f"sync faces: {len(todo)} items")
         library.sync_faces(db, nas, todo, log=log)

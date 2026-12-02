@@ -217,7 +217,7 @@ def cmd_progress(args):
         out.append(f"errors: {st['errors'][-1]}")
     read = db.execute("SELECT faces_synced FROM items WHERE faces_synced >= ? ORDER BY faces_synced", (r["started"],)).fetchall()
     if cur == "sync" and read:
-        todo = [i for i in library.items_needing_faces(db, R.run_no(rid), cfg["sync"]["rolling_fraction"])
+        todo = [i for i in library.items_needing_faces(db, R.run_no(rid), cfg["sync"]["rolling_fraction"], r["started"])
                 if not R._synced_since(db, i, r["started"])]
         t0, t1 = datetime.fromisoformat(read[0][0]), datetime.fromisoformat(read[-1][0])
         rate = (len(read) - 1) / max((t1 - t0).total_seconds(), 1)

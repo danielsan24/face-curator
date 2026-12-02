@@ -1158,6 +1158,24 @@ def test_sync_resume_skips_listing_and_done_items(env, sp):
     assert first not in read and len(read) == db.execute("SELECT COUNT(*) FROM items").fetchone()[0] - 1
 
 
+def test_sync_skips_items_gone_from_the_listing(env, sp):
+    cfg, db = env                                      # no seed_library: it draws from the shared RNG
+    D.set_run(db, "2026-11", status="running")
+    started = D.run_row(db, "2026-11")["started"]
+    D.set_run(db, "2026-11", stats={"sync_listed": {"people": 0, "seen": 0, "new": 0, "changed": 0, "at": started}})
+    for i in range(1, 6):                              # five photos with people; faces never read
+        db.execute("INSERT INTO items(id, type, persons_sig, first_seen, last_seen) VALUES(?,?,?,?,?)",
+                   (i, "photo", "101", started, started))
+    gone = 3
+    db.execute("UPDATE items SET last_seen='2000-01-01T00:00:00' WHERE id=?", (gone,))   # not in this run's listing
+    db.commit()
+    nas, fake = _fake_nas(cfg, sp, db)
+    R._stage(db, cfg, "2026-11", "sync", nas, None, None, lambda *_: None)
+    read = [p["id_item"] for m, p in fake.calls if m == "list_face"]
+    assert sorted(read) == [1, 2, 4, 5]
+    assert gone in library.items_needing_faces(db, 1, 12)            # without seen_since: unchanged behaviour
+
+
 # --- Proposal B study ------------------------------------------------------------------------------------
 def test_study_build_answer_report(env):
     from fc import review, study

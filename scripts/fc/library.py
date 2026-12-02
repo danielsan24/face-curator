@@ -294,9 +294,14 @@ def sync_items(db: sqlite3.Connection, nas: Nas, root_folder: int = 1, log=print
     return out
 
 
-def items_needing_faces(db: sqlite3.Connection, run_no: int, fraction: int) -> list[int]:
-    """Never synced, membership changed (faces_synced NULL), or in this run's rolling slice."""
-    rows = db.execute("SELECT id, faces_synced, persons_sig, type FROM items WHERE last_seen IS NOT NULL").fetchall()
+def items_needing_faces(db: sqlite3.Connection, run_no: int, fraction: int, seen_since: str | None = None) -> list[int]:
+    """Never synced, membership changed (faces_synced NULL), or in this run's rolling slice. With `seen_since`
+    (the run's start), only items the run's own listing saw: an item gone from the NAS since an earlier listing
+    keeps its row, and asking for its faces fails (DSM error 117), which stopped the whole sync."""
+    q, args = "SELECT id, faces_synced, persons_sig, type FROM items WHERE last_seen IS NOT NULL", ()
+    if seen_since:
+        q, args = q + " AND last_seen >= ?", (seen_since,)
+    rows = db.execute(q, args).fetchall()
     out = []
     for r in rows:
         if r["type"] == "video":
