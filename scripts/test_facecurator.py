@@ -1984,3 +1984,20 @@ def test_synology_photos_bridge_checks_version_and_names(tmp_path):
     with pytest.raises(SystemExit, match="Install the synology-photos skill"):
         library.load_synophotos(tmp_path / "missing.py")
     assert library._version("1.2.3") == (1, 2, 3) and library._version("0.2") == (0, 2, 0) and library._version("0.10.0b1") > (0, 9, 9)
+
+
+# Last in the file on purpose: seed_library draws from the shared RNG, and a test placed earlier changes the
+# synthetic data of every test after it.
+def test_calibration_recall_counts_positives_only(env):
+    cfg, db = env
+    fids, who = seed_library(db, labelled=30)
+    labels = D.latest_labels(db)
+    base = assign.calibrate(db, cfg, "buffalo_l", assign.build_galleries(db, cfg, "buffalo_l"), labels)
+    extra = dict(labels)
+    for f, w in zip(fids, who):                     # "not Bea" answers on unlabelled Ada faces
+        if w == "ada" and f not in labels:
+            extra[f] = "not:bea"
+    th = assign.calibrate(db, cfg, "buffalo_l", assign.build_galleries(db, cfg, "buffalo_l"), extra)
+    assert len(extra) > len(labels)
+    assert th.stats["recall"] <= 1.0
+    assert th.stats["n_pos"] == base.stats["n_pos"]  # `not:` answers are not positives

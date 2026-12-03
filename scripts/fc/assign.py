@@ -300,7 +300,8 @@ def calibrate(db: sqlite3.Connection, cfg: Config, model: str, gals: dict[str, G
     tr = np.array([truth[int(f)] for f in fs.ids], dtype=object)
     correct = np.array([_truth_ok(p, t) if t != "none" else False for p, t in zip(pred, tr)])
     is_sib = np.array([r in cfg.siblings.get(p, set()) for p, r in zip(pred, runner)])
-    n_pos = int(sum(1 for t in tr if t in gal_keys))
+    is_pos = np.array([t in gal_keys for t in tr])
+    n_pos = int(is_pos.sum())
     gap = s1 - s2
     best = None
     for floor in np.arange(0.40, 0.905, 0.01):
@@ -316,11 +317,13 @@ def calibrate(db: sqlite3.Connection, cfg: Config, model: str, gals: dict[str, G
                     continue
                 rec = int((acc & correct).sum())
                 if best is None or rec > best[0]:
-                    best = (rec, float(floor), float(margin), float(sm), na, err)
+                    best = (rec, float(floor), float(margin), float(sm), na, err, int((acc & correct & is_pos).sum()))
     if best is None:
         default.stats = {"n_pos": n_pos, "n_neg": len(tr) - n_pos, "reason": "not enough labelled faces"}
         return default
-    rec, floor, margin, sm, na, err = best
+    # `rec` (the selection objective, unchanged) also counts "not:X" faces kept off X; recall is over the positives
+    # only, which is what n_pos counts: before, `not:` faces could push it above 1.
+    rec, floor, margin, sm, na, err, found = best
     # Guard: the labelled set under-represents strangers and look-alike babies (on its own it once chose floor
     # 0.42 and zero margins), so calibration can only make the reviewed thresholds stricter.
     raw = (round(floor + A["safety_bump"], 3), round(margin, 3), round(sm, 3))
@@ -328,7 +331,7 @@ def calibrate(db: sqlite3.Connection, cfg: Config, model: str, gals: dict[str, G
                     max(raw[2], A["default_sibling_margin"]), "calibrated")
     th.stats = {"clamped": raw != (th.floor, th.margin, th.sibling_margin), "raw": list(raw),
 "n_pos": n_pos, "n_neg": int(len(tr) - n_pos), "accepted": na, "errors": err,
-                "precision": round((na - err) / na, 5), "recall": round(rec / max(n_pos, 1), 4),
+                "precision": round((na - err) / na, 5), "recall": round(found / max(n_pos, 1), 4),
                 "lower95": round(wilson_lower(na - err, na), 5),
                 "raw_floor": round(floor, 3)}
     return th
